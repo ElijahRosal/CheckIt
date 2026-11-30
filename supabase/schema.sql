@@ -15,7 +15,7 @@ create table if not exists public.judgements (
 );
 
 insert into storage.buckets (id, name, public)
-values ('images', 'images', true)
+values ('Images', 'Images', true)
 on conflict (id) do update set public = excluded.public;
 
 alter table public.images enable row level security;
@@ -26,6 +26,6 @@ create policy "Anyone can insert images" on public.images for insert to anon, au
 create policy "Anyone can update vote totals" on public.images for update to anon, authenticated using (true) with check (true);
 create policy "Anyone can read judgements" on public.judgements for select to anon, authenticated using (true);
 create policy "Anyone can insert judgements" on public.judgements for insert to anon, authenticated with check (true);
-create policy "Anyone can read image files" on storage.objects for select to anon, authenticated using (bucket_id = 'images');
-create policy "Anyone can upload image files" on storage.objects for insert to anon, authenticated with check (bucket_id = 'images');
-create policy "Anyone can delete image files" on storage.objects for delete to anon, authenticated using (bucket_id = 'images');
+create policy "Anyone can read image files" on storage.objects for select to anon, authenticated using (bucket_id = 'Images');
+create policy "Anyone can upload image files" on storage.objects for insert to anon, authenticated with check (bucket_id = 'Images');
+create policy "Anyone can delete image files" on storage.objects for delete to anon, authenticated using (bucket_id = 'Images');
