@@ -35,6 +35,8 @@ create policy "Anyone can insert images" on public.images for insert to anon, au
 create policy "Anyone can update vote totals" on public.images for update to anon, authenticated using (true) with check (true);
 create policy "Anyone can read judgements" on public.judgements for select to anon, authenticated using (true);
 create policy "Anyone can insert judgements" on public.judgements for insert to anon, authenticated with check (true);
-create policy "Anyone can read image files" on storage.objects for select to anon, authenticated using (bucket_id = 'Images');
-create policy "Anyone can upload image files" on storage.objects for insert to anon, authenticated with check (bucket_id = 'Images');
-create policy "Anyone can delete image files" on storage.objects for delete to anon, authenticated using (bucket_id = 'Images');
+-- Supabase's browser client uses the anon role. `public` covers both anon
+-- and authenticated requests and avoids role-specific policy mismatches.
+create policy "Anyone can read image files" on storage.objects for select to public using (bucket_id in ('Images', 'images'));
+create policy "Anyone can upload image files" on storage.objects for insert to public with check (bucket_id in ('Images', 'images'));
+create policy "Anyone can delete image files" on storage.objects for delete to public using (bucket_id in ('Images', 'images'));
