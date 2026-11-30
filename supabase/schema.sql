@@ -21,6 +21,15 @@ on conflict (id) do update set public = excluded.public;
 alter table public.images enable row level security;
 alter table public.judgements enable row level security;
 
+drop policy if exists "Anyone can read images" on public.images;
+drop policy if exists "Anyone can insert images" on public.images;
+drop policy if exists "Anyone can update vote totals" on public.images;
+drop policy if exists "Anyone can read judgements" on public.judgements;
+drop policy if exists "Anyone can insert judgements" on public.judgements;
+drop policy if exists "Anyone can read image files" on storage.objects;
+drop policy if exists "Anyone can upload image files" on storage.objects;
+drop policy if exists "Anyone can delete image files" on storage.objects;
+
 create policy "Anyone can read images" on public.images for select to anon, authenticated using (true);
 create policy "Anyone can insert images" on public.images for insert to anon, authenticated with check (true);
 create policy "Anyone can update vote totals" on public.images for update to anon, authenticated using (true) with check (true);
