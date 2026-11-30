@@ -1,7 +1,7 @@
 "use client";
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
-import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { isSupabaseConfigured, supabase, supabaseStorageBucket } from "../lib/supabase";
 
 type Vote = "ai" | "real";
 type ImageItem = {
@@ -43,8 +43,8 @@ function PercentBar({ item }: { item: ImageItem }) {
 }
 
 export default function Home() {
-  const [images, setImages] = useState<ImageItem[]>(seed);
-  const [activeId, setActiveId] = useState(seed[0].id);
+  const [images, setImages] = useState<ImageItem[]>(() => isSupabaseConfigured ? [] : seed);
+  const [activeId, setActiveId] = useState(() => isSupabaseConfigured ? "" : seed[0].id);
   const [view, setView] = useState<"judge" | "library">("judge");
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -75,10 +75,10 @@ export default function Home() {
           createdAt: new Date(item.created_at).toLocaleDateString(),
           voted: voted.get(item.id)
         }));
-        if (remoteImages.length) {
-          setImages(remoteImages);
-          setActiveId(remoteImages[0].id);
-        }
+        // Database mode must not retain local seed IDs: they are not rows in
+        // `images` and would violate judgements_image_id_fkey when voted on.
+        setImages(remoteImages);
+        setActiveId(remoteImages[0]?.id ?? "");
         return;
       }
       const saved = window.localStorage.getItem("checkit-images");
@@ -130,14 +130,17 @@ export default function Home() {
         const title = file.name.replace(/\.[^/.]+$/, "");
         if (isSupabaseConfigured && supabase) {
           const path = `${id}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
-          const { error: uploadError } = await supabase.storage.from("images").upload(path, file, { contentType: file.type, upsert: false });
+          const { error: uploadError } = await supabase.storage.from(supabaseStorageBucket).upload(path, file, { contentType: file.type, upsert: false });
           if (uploadError) {
-            setNotice(`Upload failed: ${uploadError.message}`);
+            setNotice(uploadError.message.toLowerCase().includes("bucket not found")
+              ? `Upload failed: the “${supabaseStorageBucket}” Storage bucket is missing. Create it in Supabase or run supabase/schema.sql.`
+              : `Upload failed: ${uploadError.message}`);
             return;
           }
-          const { data: urlData } = supabase.storage.from("images").getPublicUrl(path);
+          const { data: urlData } = supabase.storage.from(supabaseStorageBucket).getPublicUrl(path);
           const { error: insertError } = await supabase.from("images").insert({ id, title, creator: "Anonymous", image_url: urlData.publicUrl });
           if (insertError) {
+            await supabase.storage.from(supabaseStorageBucket).remove([path]);
             setNotice(`Image record failed: ${insertError.message}`);
             return;
           }
