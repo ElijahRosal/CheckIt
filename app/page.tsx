@@ -1,7 +1,6 @@
 "use client";
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
-import { isSupabaseConfigured, supabase, supabaseStorageBucket } from "../lib/supabase";
 
 type Vote = "ai" | "real";
 type ImageItem = {
@@ -15,13 +14,19 @@ type ImageItem = {
   voted?: Vote;
 };
 
-const sessionKey = "checkit-session";
+const localImagesKey = "checkit-images-v2";
 
 const seed: ImageItem[] = [
-  { id: "aurora", title: "Aurora over the quiet pines", creator: "Maya Chen", src: "https://images.unsplash.com/photo-1483347756197-71ef80e95f73?auto=format&fit=crop&w=1200&q=85", ai: 18, real: 7, createdAt: "2h ago" },
-  { id: "studio", title: "Sunday studio light", creator: "Jordan Bell", src: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=1200&q=85", ai: 4, real: 21, createdAt: "5h ago" },
-  { id: "coast", title: "The last blue hour", creator: "Theo Martins", src: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=85", ai: 14, real: 11, createdAt: "1d ago" },
-  { id: "market", title: "Saturday market", creator: "Sam Rivera", src: "https://images.unsplash.com/photo-1488459716781-31db52582fe9?auto=format&fit=crop&w=1200&q=85", ai: 2, real: 23, createdAt: "1d ago" }
+  { id: "aurora", title: "Aurora over the quiet pines", creator: "Maya Chen", src: "https://images.unsplash.com/photo-1483347756197-71ef80e95f73?auto=format&fit=crop&w=1200&q=85", ai: 48, real: 19, createdAt: "2h ago" },
+  { id: "studio", title: "Sunday studio light", creator: "Jordan Bell", src: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=1200&q=85", ai: 12, real: 58, createdAt: "5h ago" },
+  { id: "coast", title: "The last blue hour", creator: "Theo Martins", src: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=85", ai: 39, real: 34, createdAt: "1d ago" },
+  { id: "market", title: "Saturday market", creator: "Sam Rivera", src: "https://images.unsplash.com/photo-1488459716781-31db52582fe9?auto=format&fit=crop&w=1200&q=85", ai: 9, real: 67, createdAt: "1d ago" },
+  { id: "desert", title: "Heat on the horizon", creator: "Priya Shah", src: "https://images.unsplash.com/photo-1509316785289-025f5b846b35?auto=format&fit=crop&w=1200&q=85", ai: 55, real: 28, createdAt: "2d ago" },
+  { id: "cabin", title: "A light left on", creator: "Elliot Park", src: "https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1200&q=85", ai: 21, real: 72, createdAt: "2d ago" },
+  { id: "garden", title: "Notes from the greenhouse", creator: "Nora Williams", src: "https://images.unsplash.com/photo-1464226184884-fa280b87c399?auto=format&fit=crop&w=1200&q=85", ai: 31, real: 46, createdAt: "3d ago" },
+  { id: "night-drive", title: "Night drive, route 9", creator: "Alex Moreno", src: "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1200&q=85", ai: 64, real: 22, createdAt: "4d ago" },
+  { id: "tide-pool", title: "Small worlds at low tide", creator: "Casey Lee", src: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1200&q=85", ai: 17, real: 81, createdAt: "5d ago" },
+  { id: "red-room", title: "The red room", creator: "Ari Brooks", src: "https://images.unsplash.com/photo-1511818966892-d7d671e672a2?auto=format&fit=crop&w=1200&q=85", ai: 51, real: 44, createdAt: "6d ago" }
 ];
 
 function Icon({ name }: { name: "spark" | "arrow" | "upload" | "grid" | "info" | "check" }) {
@@ -43,79 +48,25 @@ function PercentBar({ item }: { item: ImageItem }) {
 }
 
 export default function Home() {
-  const [images, setImages] = useState<ImageItem[]>(() => isSupabaseConfigured ? [] : seed);
-  const [activeId, setActiveId] = useState(() => isSupabaseConfigured ? "" : seed[0].id);
+  const [images, setImages] = useState<ImageItem[]>(seed);
+  const [activeId, setActiveId] = useState(seed[0].id);
   const [view, setView] = useState<"judge" | "library">("judge");
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const active = images.find((item) => item.id === activeId) ?? images[0];
 
   useEffect(() => {
-    const loadImages = async () => {
-      if (isSupabaseConfigured && supabase) {
-        const sessionId = window.localStorage.getItem(sessionKey);
-        const [{ data, error }, { data: judgements }] = await Promise.all([
-          supabase.from("images").select("*").order("created_at", { ascending: false }),
-          sessionId
-            ? supabase.from("judgements").select("image_id, vote").eq("session_id", sessionId)
-            : Promise.resolve({ data: [] as { image_id: string; vote: Vote }[] })
-        ]);
-        if (error) {
-          setNotice(`Could not load Supabase images: ${error.message}`);
-          return;
-        }
-        const voted = new Map((judgements ?? []).map((item) => [item.image_id, item.vote as Vote]));
-        const remoteImages: ImageItem[] = (data ?? []).map((item) => ({
-          id: item.id,
-          title: item.title,
-          creator: item.creator,
-          src: item.image_url,
-          ai: item.ai_votes,
-          real: item.real_votes,
-          createdAt: new Date(item.created_at).toLocaleDateString(),
-          voted: voted.get(item.id)
-        }));
-        // Database mode must not retain local seed IDs: they are not rows in
-        // `images` and would violate judgements_image_id_fkey when voted on.
-        setImages(remoteImages);
-        setActiveId(remoteImages[0]?.id ?? "");
-        return;
-      }
-      const saved = window.localStorage.getItem("checkit-images");
-      if (saved) setImages(JSON.parse(saved));
-    };
-    void loadImages();
+    const saved = window.localStorage.getItem(localImagesKey);
+    if (saved) setImages(JSON.parse(saved));
   }, []);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      window.localStorage.setItem("checkit-images", JSON.stringify(images));
-    }
+    window.localStorage.setItem(localImagesKey, JSON.stringify(images));
   }, [images]);
 
   const totalJudgements = useMemo(() => images.reduce((sum, item) => sum + item.ai + item.real, 0), [images]);
   const vote = async (choice: Vote) => {
     if (!active || active.voted) return;
-    if (isSupabaseConfigured && supabase) {
-      const sessionId = window.localStorage.getItem(sessionKey) ?? crypto.randomUUID();
-      window.localStorage.setItem(sessionKey, sessionId);
-      const { error: judgementError } = await supabase.from("judgements").insert({
-        image_id: active.id,
-        session_id: sessionId,
-        vote: choice
-      });
-      if (judgementError) {
-        setNotice(judgementError.code === "23505" ? "You have already judged this image." : judgementError.message);
-        return;
-      }
-      const column = choice === "ai" ? "ai_votes" : "real_votes";
-      const nextCount = active[choice] + 1;
-      const { error: updateError } = await supabase.from("images").update({ [column]: nextCount }).eq("id", active.id);
-      if (updateError) {
-        setNotice(`Vote saved, but the total could not update: ${updateError.message}`);
-        return;
-      }
-    }
     setImages((current) => current.map((item) => item.id === active.id ? { ...item, [choice]: item[choice] + 1, voted: choice } : item));
     setNotice("Thanks — your judgement has been added to the community signal.");
   };
@@ -128,29 +79,6 @@ export default function Home() {
       void (async () => {
         const id = crypto.randomUUID();
         const title = file.name.replace(/\.[^/.]+$/, "");
-        if (isSupabaseConfigured && supabase) {
-          const path = `${id}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
-          const { error: uploadError } = await supabase.storage.from(supabaseStorageBucket).upload(path, file, { contentType: file.type, upsert: false });
-          if (uploadError) {
-            setNotice(uploadError.message.toLowerCase().includes("bucket not found")
-              ? `Upload failed: the “${supabaseStorageBucket}” Storage bucket is missing. Create it in Supabase or run supabase/schema.sql.`
-              : `Upload failed: ${uploadError.message}`);
-            return;
-          }
-          const { data: urlData } = supabase.storage.from(supabaseStorageBucket).getPublicUrl(path);
-          const { error: insertError } = await supabase.from("images").insert({ id, title, creator: "Anonymous", image_url: urlData.publicUrl });
-          if (insertError) {
-            await supabase.storage.from(supabaseStorageBucket).remove([path]);
-            setNotice(`Image record failed: ${insertError.message}`);
-            return;
-          }
-          const next: ImageItem = { id, title, creator: "Anonymous", src: urlData.publicUrl, ai: 0, real: 0, createdAt: "just now" };
-          setImages((current) => [next, ...current]);
-          setActiveId(next.id);
-          setView("judge");
-          setNotice("Image uploaded to Supabase. Ask the community what they think.");
-          return;
-        }
         const next: ImageItem = { id, title, creator: "You", src: String(reader.result), ai: 0, real: 0, createdAt: "just now" };
         setImages((current) => [next, ...current]);
         setActiveId(next.id);
