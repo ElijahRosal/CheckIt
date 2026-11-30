@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 
 type Vote = "ai" | "real";
 type ImageItem = {
@@ -50,14 +51,18 @@ function PercentBar({ item }: { item: ImageItem }) {
 export default function Home() {
   const [images, setImages] = useState<ImageItem[]>(seed);
   const [activeId, setActiveId] = useState(seed[0].id);
-  const [view, setView] = useState<"judge" | "library">("judge");
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const pathname = usePathname();
+  const router = useRouter();
+  const view = pathname === "/library" ? "library" : "judge";
   const active = images.find((item) => item.id === activeId) ?? images[0];
 
   useEffect(() => {
     const saved = window.localStorage.getItem(localImagesKey);
     if (saved) setImages(JSON.parse(saved));
+    const requestedImage = new URLSearchParams(window.location.search).get("image");
+    if (requestedImage) setActiveId(requestedImage);
   }, []);
 
   useEffect(() => {
@@ -82,7 +87,7 @@ export default function Home() {
         const next: ImageItem = { id, title, creator: "You", src: String(reader.result), ai: 0, real: 0, createdAt: "just now" };
         setImages((current) => [next, ...current]);
         setActiveId(next.id);
-        setView("judge");
+          router.push(`/?image=${encodeURIComponent(next.id)}`);
         setNotice("Image uploaded. Ask the community what they think.");
       })();
     };
@@ -90,7 +95,7 @@ export default function Home() {
   };
 
   return <main>
-    <header className="topbar"><div className="brand"><span className="brand-mark"><Icon name="spark" /></span><span>check<span className="brand-dot">.</span>it</span></div><nav><button className={view === "judge" ? "nav-active" : ""} onClick={() => setView("judge")}>Judge images</button><button className={view === "library" ? "nav-active" : ""} onClick={() => setView("library")}><Icon name="grid" />Library</button></nav><button className="upload-btn" onClick={() => fileRef.current?.click()}><Icon name="upload" />Upload an image</button><input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={upload} /></header>
+    <header className="topbar"><div className="brand"><span className="brand-mark"><Icon name="spark" /></span><span>check<span className="brand-dot">.</span>it</span></div><nav><button className={view === "judge" ? "nav-active" : ""} onClick={() => router.push("/")}>Judge images</button><button className={view === "library" ? "nav-active" : ""} onClick={() => router.push("/library")}><Icon name="grid" />Library</button></nav><button className="upload-btn" onClick={() => fileRef.current?.click()}><Icon name="upload" />Upload an image</button><input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={upload} /></header>
 
     <section className="hero"><div className="hero-copy"><p className="eyebrow"><Icon name="spark" /> HUMAN SIGNAL, NOT A BLACK BOX</p><h1>Can you tell<br /><em>what&apos;s real?</em></h1><p className="hero-text">The internet is filling up with images. Help build a clearer picture, one human judgement at a time.</p><button className="primary-btn" onClick={() => document.getElementById("judge-card")?.scrollIntoView({ behavior: "smooth" })}>Start judging <Icon name="arrow" /></button></div><div className="hero-orbit"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit-center"><Icon name="spark" /></div><span className="orbit-tag tag-one">human perspective</span><span className="orbit-tag tag-two">community signal</span></div></section>
 
@@ -100,7 +105,7 @@ export default function Home() {
 
     {view === "judge" && active ? <section className="judge-section" id="judge-card"><div className="section-heading"><div><p className="eyebrow">THE JUDGEMENT DESK</p><h2>What&apos;s your read?</h2></div><span className="counter">{images.findIndex((item) => item.id === active.id) + 1} <i>/</i> {images.length}</span></div><div className="judge-layout"><div className="image-card"><img src={active.src} alt={active.title} /><div className="image-meta"><div><span className="image-number">IMAGE {String(images.findIndex((item) => item.id === active.id) + 1).padStart(2, "0")}</span><h3>{active.title}</h3><p>submitted by {active.creator} · {active.createdAt}</p></div><button className="more">•••</button></div></div><aside className="vote-panel"><p className="vote-kicker">MAKE YOUR CALL</p><h3>Does this image feel<br />AI-generated?</h3><p className="vote-help">Trust your instinct. You&apos;ll see the community consensus after you vote.</p><div className="vote-buttons"><button className={`vote-card ai ${active.voted === "ai" ? "selected" : ""}`} onClick={() => vote("ai")} disabled={!!active.voted}><span>✦</span><div><b>AI-generated</b><small>Something feels synthetic</small></div><i>→</i></button><button className={`vote-card real ${active.voted === "real" ? "selected" : ""}`} onClick={() => vote("real")} disabled={!!active.voted}><span>◒</span><div><b>Looks real</b><small>Feels captured, not created</small></div><i>→</i></button></div>{active.voted && <div className="consensus"><div className="consensus-head"><span>COMMUNITY CONSENSUS</span><b>{active.ai + active.real} votes</b></div><PercentBar item={active} /></div>}<button className="skip" onClick={() => { const next = images[(images.findIndex((item) => item.id === active.id) + 1) % images.length]; setActiveId(next.id); setNotice(""); }}>Skip for now <Icon name="arrow" /></button></aside></div></section> : view === "judge" ? <div className="empty"><h2>Your library is empty</h2><p>Upload an image to start the first judgement.</p></div> : null}
 
-    {view === "library" && <section className="library-section"><div className="section-heading"><div><p className="eyebrow">THE COMMUNITY LIBRARY</p><h2>Signals in the wild.</h2></div><button className="secondary-btn" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Add image</button></div><div className="library-grid">{images.map((item) => <button className="library-card" key={item.id} onClick={() => { setActiveId(item.id); setView("judge"); }}><img src={item.src} alt={item.title} /><div className="library-card-body"><div><span>{item.createdAt}</span><h3>{item.title}</h3></div><PercentBar item={item} /></div></button>)}</div></section>}
+    {view === "library" && <section className="library-section"><div className="section-heading"><div><p className="eyebrow">THE COMMUNITY LIBRARY</p><h2>Signals in the wild.</h2></div><button className="secondary-btn" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Add image</button></div><div className="library-grid">{images.map((item) => <button className="library-card" key={item.id} onClick={() => { setActiveId(item.id); router.push(`/?image=${encodeURIComponent(item.id)}`); }}><img src={item.src} alt={item.title} /><div className="library-card-body"><div><span>{item.createdAt}</span><h3>{item.title}</h3></div><PercentBar item={item} /></div></button>)}</div></section>}
 
     <footer><div className="brand"><span className="brand-mark"><Icon name="spark" /></span><span>check<span className="brand-dot">.</span>it</span></div><p>Built for better questions about the images we see.</p><span>© 2026 CHECKIT</span></footer>
   </main>;
