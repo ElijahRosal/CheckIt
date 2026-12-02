@@ -29,7 +29,12 @@ const seed: ImageItem[] = [
   { id: "00000000-0000-0000-0000-000000000007", title: "Notes from the greenhouse", creator: "Nora Williams", src: "https://images.unsplash.com/photo-1464226184884-fa280b87c399?auto=format&fit=crop&w=1200&q=85", ai: 4, real: 6, createdAt: "3d ago" },
   { id: "00000000-0000-0000-0000-000000000008", title: "Night drive, route 9", creator: "Alex Moreno", src: "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1200&q=85", ai: 8, real: 2, createdAt: "4d ago" },
   { id: "00000000-0000-0000-0000-000000000009", title: "Small worlds at low tide", creator: "Casey Lee", src: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1200&q=85", ai: 2, real: 10, createdAt: "5d ago" },
-  { id: "00000000-0000-0000-0000-000000000010", title: "The red room", creator: "Ari Brooks", src: "https://images.unsplash.com/photo-1511818966892-d7d671e672a2?auto=format&fit=crop&w=1200&q=85", ai: 6, real: 4, createdAt: "6d ago" }
+  { id: "00000000-0000-0000-0000-000000000010", title: "The red room", creator: "Ari Brooks", src: "https://images.unsplash.com/photo-1511818966892-d7d671e672a2?auto=format&fit=crop&w=1200&q=85", ai: 6, real: 4, createdAt: "6d ago" },
+  { id: "00000000-0000-0000-0000-000000000011", title: "Rain on the window", creator: "Jamie Flores", src: "https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&w=1200&q=85", ai: 3, real: 5, createdAt: "7d ago" },
+  { id: "00000000-0000-0000-0000-000000000012", title: "Sunday archive", creator: "Morgan Ellis", src: "https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=1200&q=85", ai: 5, real: 3, createdAt: "8d ago" },
+  { id: "00000000-0000-0000-0000-000000000013", title: "The open road", creator: "Riley Kim", src: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=85", ai: 2, real: 6, createdAt: "9d ago" },
+  { id: "00000000-0000-0000-0000-000000000014", title: "Blue room study", creator: "Taylor Reed", src: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1200&q=85", ai: 4, real: 4, createdAt: "10d ago" },
+  { id: "00000000-0000-0000-0000-000000000015", title: "Paper lanterns", creator: "Quinn Patel", src: "https://images.unsplash.com/photo-1518005020951-eccb494ad742?auto=format&fit=crop&w=1200&q=85", ai: 6, real: 2, createdAt: "12d ago" }
 ];
 
 function Icon({ name }: { name: "spark" | "arrow" | "upload" | "grid" | "info" | "check" }) {
@@ -48,6 +53,13 @@ function PercentBar({ item }: { item: ImageItem }) {
   const total = item.ai + item.real;
   const aiPct = Math.round((item.ai / total) * 100);
   return <div className="bar-wrap"><div className="bar"><span className="bar-ai" style={{ width: `${aiPct}%` }} /><span className="bar-real" /></div><div className="bar-labels"><span><i className="dot ai-dot" />AI-generated <b>{aiPct}%</b></span><span><i className="dot real-dot" />Real <b>{100 - aiPct}%</b></span></div></div>;
+}
+
+function formatCreatedAt(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const hours = Math.max(1, Math.floor((Date.now() - date.getTime()) / (60 * 60 * 1000)));
+  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
 }
 
 export default function Home() {
@@ -78,19 +90,23 @@ export default function Home() {
         return;
       }
 
-      // Seed the shared database once so the deployed app starts with the
-      // same demo library instead of showing an empty state.
-      if (!data?.length) {
-        const { error: seedError } = await client.from("images").upsert(seed.map((item) => ({
+      // Add only missing demo rows. Existing community vote totals are never
+      // overwritten when new demo images are added.
+      const existingIds = new Set((data ?? []).map((item) => item.id));
+      const seedRows = seed.map((item, index) => ({
           id: item.id,
           title: item.title,
           creator: item.creator,
           image_url: item.src,
           ai_votes: item.ai,
-          real_votes: item.real
-        })), { onConflict: "id" });
+          real_votes: item.real,
+          created_at: new Date(Date.now() - (index + 1) * 24 * 60 * 60 * 1000).toISOString()
+        }));
+      const missingSeedRows = seedRows.filter((item) => !existingIds.has(item.id));
+      if (missingSeedRows.length) {
+        const { error: seedError } = await client.from("images").insert(missingSeedRows);
         if (seedError) {
-          setNotice(`Could not seed shared images: ${seedError.message}`);
+          setNotice(`Could not add demo images: ${seedError.message}`);
           return;
         }
         ({ data, error } = await client.from("images").select("*").order("created_at", { ascending: false }));
@@ -116,7 +132,7 @@ export default function Home() {
         src: item.image_url,
         ai: item.ai_votes,
         real: item.real_votes,
-        createdAt: new Date(item.created_at).toLocaleDateString(),
+        createdAt: formatCreatedAt(item.created_at),
         voted: voted.get(item.id)
       }));
       setImages(remoteImages);
