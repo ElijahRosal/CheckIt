@@ -14,22 +14,23 @@ Open `http://localhost:3000`.
 
 ## Supabase connection
 
-The app now connects to Supabase when these values exist in a local `.env.local` file:
+The app uses Supabase for shared images, uploads, and votes when these values exist in a local `.env.local` file or in Vercel environment variables:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET=Images
 ```
 
 Find them in Supabase under **Project Settings → API**. Restart `npm run dev` after creating or changing `.env.local`.
 
-For a new Supabase project, run [`supabase/schema.sql`](supabase/schema.sql) in the SQL Editor. It creates the tables, policies, and public `Images` Storage bucket required by uploads and votes. Bucket names are case-sensitive. `NEXT_PUBLIC_SUPABASE_URL` must be the project URL (for example, `https://your-project.supabase.co`), not a URL ending in `/rest/v1/`.
+Run [`supabase/schema.sql`](supabase/schema.sql) once in the Supabase SQL Editor. It creates the tables, policies, and public `Images` Storage bucket required by uploads and votes. Bucket names are case-sensitive. `NEXT_PUBLIC_SUPABASE_URL` must be the project URL (for example, `https://your-project.supabase.co`), not a URL ending in `/rest/v1/`.
 
 Without those values, the app continues to use its local demo mode.
 
 ## Current MVP behavior
 
-- Uploads are stored in browser `localStorage` so the demo works without authentication or a backend account.
-- Votes are also stored locally and are currently anonymous.
-- The app uses seeded sample images so the library is immediately usable.
-- Supabase Auth is intentionally not wired up yet. Anonymous browser sessions are used to prevent duplicate votes from the same browser.
+- Images and uploads are shared through Supabase Database and Storage.
+- Votes are shared and anonymous browser sessions prevent duplicate votes from the same browser.
+- A new Supabase project is seeded with the demo image library on first load.
+- Supabase Auth is intentionally not wired up yet.
